@@ -52,6 +52,9 @@ function ExercisePanel({ exercise, reference, active, onBpmChange, collapsibleHe
   const [bpm, setBpm] = useState(exercise.bpm)
   const [playback, setPlayback] = useState<'idle' | 'starting' | 'playing'>('idle')
   const [error, setError] = useState('')
+  const [loop, setLoop] = useState(false)
+  const [increment, setIncrement] = useState(0)
+  const [status, setStatus] = useState('')
   const [columns, setColumns] = useState(4)
   const score = useRef<HTMLDivElement>(null)
   const playbackControls = useRef<HTMLDivElement>(null)
@@ -90,6 +93,7 @@ function ExercisePanel({ exercise, reference, active, onBpmChange, collapsibleHe
 
   async function play() {
     if (!active || audioOwned.current) return
+    setStatus('')
     interactivePractice?.onDemoStart()
     const token = ++generation.current
     audioOwned.current = true
@@ -98,8 +102,13 @@ function ExercisePanel({ exercise, reference, active, onBpmChange, collapsibleHe
     let ended = false
     try {
       const cancel = await playExercise({
-        exercise, bpm, reference,
-        onEvent: index => { if (generation.current === token) { setSelected(index); setPlayback('playing') } },
+        exercise, bpm, reference, loop, increment,
+        onEvent: (index, round, speed, countIn) => {
+          if (generation.current !== token) return
+          setSelected(index)
+          setPlayback('playing')
+          if (loop) setStatus(countIn ? `预备拍 ${countIn} / 4` : `第 ${round} 轮 · ${speed} BPM`)
+        },
         onEnd: () => {
           ended = true
           if (generation.current === token) { audioOwned.current = false; stopPlayback.current = null; setPlayback('idle') }
@@ -134,7 +143,39 @@ function ExercisePanel({ exercise, reference, active, onBpmChange, collapsibleHe
     <div className="tab-exercise-heading"><h3 id={titleId}>{exercise.title}</h3><span>4/4 拍</span></div>
     {exercise.description && <p className="tab-exercise-description">{exercise.description}</p>}
     {hasHalfBeats || collapsibleHelp ? <details className="tab-reading-help"><summary>{hasHalfBeats ? '六线谱与半拍读法' : '六线谱怎么读'}</summary>{readingHint}{hasHalfBeats && <p className="tab-reading-hint">一拍均匀数“1 和”：前半拍数数字，后半拍数“和”；1.5 拍是一拍半。列下拍数表示多久后进入下一列。</p>}</details> : readingHint}
-    <div className="tab-playback-controls" ref={playbackControls}><label htmlFor={speedId}>示范速度<select id={speedId} value={bpm} onChange={e => { const value = Number(e.target.value); stop(); setBpm(value); onBpmChange?.(value) }}>{speeds.map(speed => <option value={speed} key={speed}>{speed} BPM</option>)}</select></label><Button onClick={playback === 'idle' ? () => void play() : stop}>{playback === 'idle' ? <Play size={18} aria-hidden="true" /> : <Square size={18} aria-hidden="true" />}{playback === 'idle' ? '播放合成示范' : playback === 'starting' ? '取消启动示范' : '停止示范'}</Button></div>
+    {!interactivePractice && <div className="flex flex-wrap items-center gap-x-4 text-sm">
+      <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={loop} onChange={event => {
+        stop()
+        setLoop(event.target.checked)
+      }} />循环跟弹</label>
+      {loop && <label>4 拍预备 · <select className="min-h-11 text-[#254dff]" aria-label="循环提速" value={increment} onChange={event => {
+        stop()
+        setIncrement(Number(event.target.value))
+      }}>
+        <option value="0">保持速度</option>
+        <option value="5">每轮加 5 BPM</option>
+        <option value="10">每轮加 10 BPM</option>
+      </select></label>}
+      {loop && !!increment && <span>上限 120 BPM</span>}
+    </div>}
+    <div className="tab-playback-controls" ref={playbackControls}>
+      {loop && playback !== 'idle' ?
+        <strong role="status" className="flex-1 text-sm text-[#254dff]">{status}</strong> :
+        <label htmlFor={speedId}>示范速度
+          <select id={speedId} value={bpm} onChange={event => {
+            const value = Number(event.target.value)
+            stop()
+            setBpm(value)
+            onBpmChange?.(value)
+          }}>
+            {speeds.map(speed => <option value={speed} key={speed}>{speed} BPM</option>)}
+          </select>
+        </label>}
+      <Button onClick={playback === 'idle' ? () => void play() : stop}>
+        {playback === 'idle' ? <Play size={18} aria-hidden="true" /> : <Square size={18} aria-hidden="true" />}
+        {playback === 'idle' ? '播放合成示范' : playback === 'starting' ? '取消启动示范' : '停止示范'}
+      </Button>
+    </div>
     <div className="tab-score" ref={score} aria-label={`${exercise.title}六线谱`}>
       {bars.map((row, rowIndex) => <div className="tab-bar" key={`${row.bar}-${rowIndex}`}>
         <p className="tab-bar-label">第 {row.bar} 小节{row.continuation ? '（接上一行）' : ''}</p>

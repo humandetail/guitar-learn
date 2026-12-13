@@ -12,6 +12,7 @@ import GuitarExperience, { type ExperienceEntry } from './GuitarExperience'
 import TabExercise from './TabExercise'
 import { exercises } from './exercises'
 import Repertoire from './Repertoire.tsx'
+import DailyPractice from './DailyPractice'
 import Theory, { type TheorySession } from './TheoryLearning'
 import { theoryTopics } from './theory'
 import './learning.css'
@@ -62,6 +63,7 @@ export default function Learning({ onOpenTool, onSettings, settings, active }: {
   const [progress, setProgress] = useState(initial.progress)
   const [error, setError] = useState(initial.error)
   const [blocked, setBlocked] = useState(initial.blocked)
+  const [dailyOpen, setDailyOpen] = useState(false)
   const [repertoireOpen, setRepertoireOpen] = useState(false)
   const [experienceOpen, setExperienceOpen] = useState<ExperienceEntry | null>(null)
   const [experienceLesson, setExperienceLesson] = useState(false)
@@ -86,7 +88,7 @@ export default function Learning({ onOpenTool, onSettings, settings, active }: {
 
   useEffect(() => {
     if (active) screen.current?.closest('.page-content')?.scrollTo(0, 0)
-  }, [active, progress.view, progress.lessonId, progress.step, repertoireOpen, experienceOpen, experienceLesson])
+  }, [active, progress.view, progress.lessonId, progress.step, dailyOpen, repertoireOpen, experienceOpen, experienceLesson])
 
   function write(next: LearningProgress, requireSave = false) {
     pending.current = next
@@ -109,6 +111,7 @@ export default function Learning({ onOpenTool, onSettings, settings, active }: {
   }
   function openLesson(id: string, resume = false) {
     setRepertoireOpen(false)
+    setDailyOpen(false)
     write({ ...progress, view: 'lesson', lessonId: id, step: resume && id === progress.lessonId ? progress.step : 0 })
   }
   function openExperience(entry: ExperienceEntry) {
@@ -149,12 +152,17 @@ export default function Learning({ onOpenTool, onSettings, settings, active }: {
   const returnToExperience = experienceLesson && <button className="learning-back" type="button" onClick={() => setExperienceLesson(false)}><ArrowLeft size={16} aria-hidden="true" />返回吉他体验馆</button>
   if (experienceVisible) return withExperience()
   if (repertoireOpen) return withExperience(<Repertoire settings={settings} active={active} onBack={() => setRepertoireOpen(false)} onOpenLesson={id => { if (experienceOpen) setExperienceLesson(true); openLesson(id) }} />)
+  if (dailyOpen) return <DailyPractice settings={settings} active={active} completed={progress.completed}
+    onBack={() => setDailyOpen(false)} onTool={onOpenTool} onSongs={() => setRepertoireOpen(true)} />
   if (theoryOpen) return withExperience(<Theory session={theorySession} topicId={theoryOpen.topicId} active={active} settings={settings} onBack={() => setTheoryOpen(null)} />)
 
   if (progress.view === 'overview') return withExperience(<section className="learning-screen learning-overview" ref={screen} aria-label="入门课程">
     {returnToExperience}
     <div className="title-row"><h1>从零开始学</h1>{settingsButton}</div>
     <p className="learning-intro">先认琴、读谱、练基本功，再一步步走向弹唱与独奏。</p>
+    <button className="learning-repertoire-entry" onClick={() => setDailyOpen(true)}>
+      <Clock3 size={24} /><span><strong>今日练习</strong><small>20 分钟 · 热身、节奏与跟弹</small></span><ChevronRight size={18} />
+    </button>
     <button type="button" className="learning-repertoire-entry" onClick={() => openExperience('home')}>吉他体验馆</button>
     {repertoireEntry}
     <button className="learning-repertoire-entry" onClick={() => setTheoryOpen({ topicId: null })}>乐理学习与复习</button>
